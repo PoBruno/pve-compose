@@ -1,3 +1,10 @@
+pve-compose (1.3.1-1) unstable; urgency=medium
+
+  * Release v1.3.1
+  * Package upgrade no longer stops pve-compose-unifi-ping.timer
+
+ -- Bruno Poleza Gomes <bruno.plza@proton.me>  Tue, 01 Dec 2026 14:00:00 -0300
+
 pve-compose (1.3.0-1) unstable; urgency=medium
 
   * Release v1.3.0

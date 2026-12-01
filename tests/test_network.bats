@@ -75,3 +75,61 @@ CUR="name=eth0,bridge=vmbr0,firewall=1,gw=192.168.1.1,hwaddr=BC:24:11:F1:03:1A,i
     run config_require_vlan "vlan20"
     [ "$status" -ne 0 ]
 }
+
+# ── hwaddr ──
+
+@test "lxc_build_net0: hwaddr is appended" {
+    [ "$(lxc_build_net0 vmbr0 192.168.1.218/24 192.168.1.1 "" BC:24:11:00:02:18)" = "name=eth0,bridge=vmbr0,ip=192.168.1.218/24,gw=192.168.1.1,hwaddr=BC:24:11:00:02:18" ]
+}
+
+@test "lxc_merge_net0: hwaddr replaces the current MAC and keeps the rest" {
+    run lxc_merge_net0 "$CUR" vmbr0 192.168.1.15/24 192.168.1.1 "" BC:24:11:00:03:15
+    [ "$output" = "name=eth0,bridge=vmbr0,ip=192.168.1.15/24,gw=192.168.1.1,hwaddr=BC:24:11:00:03:15,firewall=1,type=veth" ]
+}
+
+@test "config_mac_from_ctid: CTID digits after the Proxmox prefix" {
+    [ "$(config_mac_from_ctid 218)" = "BC:24:11:00:02:18" ]
+    [ "$(config_mac_from_ctid 9000)" = "BC:24:11:00:90:00" ]
+    [ "$(config_mac_from_ctid 999999)" = "BC:24:11:99:99:99" ]
+    run config_mac_from_ctid 1000000
+    [ "$status" -ne 0 ]
+}
+
+@test "config_require_mac: normalizes to upper case" {
+    [ "$(config_require_mac bc:24:11:00:02:18)" = "BC:24:11:00:02:18" ]
+}
+
+@test "config_require_mac: rejects garbage and multicast" {
+    run config_require_mac "BC:24:11:00:02"
+    [ "$status" -ne 0 ]
+    run config_require_mac "01:00:5E:00:00:01"
+    [ "$status" -ne 0 ]
+}
+
+@test "config_resolve_hwaddr: ctid by default, literal and random from lxc.json" {
+    _lxc_json='{}' _global_json=''
+    [ "$(config_resolve_hwaddr 218)" = "BC:24:11:00:02:18" ]
+    _lxc_json='{"hwaddr":"02:00:00:00:00:01"}'
+    [ "$(config_resolve_hwaddr 218)" = "02:00:00:00:00:01" ]
+    _lxc_json='{"hwaddr":"random"}'
+    [ -z "$(config_resolve_hwaddr 218)" ]
+}
+
+@test "config_hwaddr_owner: finds the CT that has the MAC, skips itself" {
+    export PVC_LXC_CONF_DIR="$PROJECT_ROOT/tests/fixtures/lxc"
+    export PVC_QEMU_CONF_DIR="$TEST_TMPDIR/none"
+    [ "$(config_hwaddr_owner bc:24:11:b8:21:c5)" = "ct 218" ]
+    run config_hwaddr_owner BC:24:11:B8:21:C5 218
+    [ "$status" -ne 0 ]
+    run config_hwaddr_owner BC:24:11:00:00:01
+    [ "$status" -ne 0 ]
+}
+
+@test "config_set_hwaddr: inserts after bridge and keeps the order" {
+    cd "$TEST_TMPDIR"
+    printf '{"hostname":"x","bridge":"vmbr0","tags":[]}\n' > lxc.json
+    config_set_hwaddr BC:24:11:00:02:18
+    [ "$(jq -c 'keys_unsorted' lxc.json)" = '["hostname","bridge","hwaddr","tags"]' ]
+    config_set_hwaddr BC:24:11:00:02:19
+    [ "$(jq -r .hwaddr lxc.json)" = "BC:24:11:00:02:19" ]
+}

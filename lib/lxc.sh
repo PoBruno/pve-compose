@@ -60,8 +60,9 @@ lxc_ensure_running() {
     fi
 }
 
-# lxc_build_net0 BRIDGE IPV4 GATEWAY [VLAN] - net0 string for a new container
+# lxc_build_net0 BRIDGE IPV4 GATEWAY [VLAN] [HWADDR] - net0 string for a new container
 # VLAN 1-4094 adds an 802.1q tag; empty or 0 means untagged.
+# HWADDR fixes the MAC; empty lets Proxmox pick a random one.
 lxc_build_net0() {
     _bn="name=eth0,bridge=$1"
     if [ "$2" = "dhcp" ]; then
@@ -74,32 +75,36 @@ lxc_build_net0() {
         ''|0) ;;
         *) _bn="$_bn,tag=$4" ;;
     esac
+    [ -n "${5:-}" ] && _bn="$_bn,hwaddr=$5"
     printf '%s' "$_bn"
 }
 
-# lxc_merge_net0 CURRENT BRIDGE IPV4 GATEWAY VLAN - update an existing net0
+# lxc_merge_net0 CURRENT BRIDGE IPV4 GATEWAY VLAN [HWADDR] - update an existing net0
 # Replaces bridge/ip/gw and keeps everything else (hwaddr, firewall, type,
 # mtu...). Rebuilding net0 from scratch gave the container a new MAC address
 # and dropped firewall=1 every time the IP changed.
 # VLAN: empty keeps the current tag, 0 removes it, 1-4094 sets it.
+# HWADDR: empty keeps the current MAC, anything else replaces it.
 lxc_merge_net0() {
-    _mn_cur="$1" _mn_bridge="$2" _mn_ip="$3" _mn_gw="$4" _mn_vlan="$5"
+    _mn_cur="$1" _mn_bridge="$2" _mn_ip="$3" _mn_gw="$4" _mn_vlan="$5" _mn_hw="${6:-}"
     _mn_tag=$(printf '%s' "$_mn_cur" | tr ',' '\n' | sed -n 's/^tag=//p')
     case "$_mn_vlan" in
         '') ;;
         0)  _mn_tag="" ;;
         *)  _mn_tag="$_mn_vlan" ;;
     esac
+    _mn_drop_hw='^$'
+    [ -n "$_mn_hw" ] && _mn_drop_hw='^hwaddr='
     _mn_keep=$(printf '%s' "$_mn_cur" | tr ',' '\n' \
-        | grep -v -e '^name=' -e '^bridge=' -e '^ip=' -e '^gw=' -e '^tag=' -e '^$' \
+        | grep -v -e '^name=' -e '^bridge=' -e '^ip=' -e '^gw=' -e '^tag=' -e '^$' -e "$_mn_drop_hw" \
         | paste -sd, -)
-    _mn_new=$(lxc_build_net0 "$_mn_bridge" "$_mn_ip" "$_mn_gw" "$_mn_tag")
+    _mn_new=$(lxc_build_net0 "$_mn_bridge" "$_mn_ip" "$_mn_gw" "$_mn_tag" "$_mn_hw")
     [ -n "$_mn_keep" ] && _mn_new="$_mn_new,$_mn_keep"
     printf '%s' "$_mn_new"
 }
 
 # lxc_create - create LXC container from resolved lxc.json fields
-# Args: CTID TEMPLATE STORAGE DISK HOSTNAME CORES MEMORY SWAP BRIDGE IPV4 GATEWAY DNS PRIVILEGED FEATURES_STR TAGS [VLAN]
+# Args: CTID TEMPLATE STORAGE DISK HOSTNAME CORES MEMORY SWAP BRIDGE IPV4 GATEWAY DNS PRIVILEGED FEATURES_STR TAGS [VLAN] [HWADDR]
 lxc_create() {
     _ctid="$1"
     _template="$2"
@@ -118,6 +123,7 @@ lxc_create() {
     _features="$5"
     _tags="$6"
     _vlan="${7:-}"
+    _hwaddr="${8:-}"
 
     # Determine unprivileged flag
     if [ "$_privileged" = "true" ]; then
@@ -126,7 +132,7 @@ lxc_create() {
         _unpriv=1
     fi
 
-    _net0=$(lxc_build_net0 "$_bridge" "$_ipv4" "$_gateway" "$_vlan")
+    _net0=$(lxc_build_net0 "$_bridge" "$_ipv4" "$_gateway" "$_vlan" "$_hwaddr")
 
     # Resolve template path (add local:vztmpl/ prefix if needed)
     case "$_template" in

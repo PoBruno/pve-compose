@@ -227,6 +227,27 @@ pve-compose overview         # default: running containers only
 pve-compose overview -a      # include stopped containers
 ```
 
+### `pve-compose unifi`
+
+Names containers as clients in a UniFi Network controller (name, note with CTID and folder,
+device icon). Needs the `unifi` block in the global config, see
+[configuration](configuration.md#pve-composejson---global-config).
+
+```bash
+pve-compose unifi            # the container of this directory
+pve-compose unifi --all      # every container on the node
+pve-compose unifi ping       # one ping to the gateway from every running container
+```
+
+A container whose traffic stays inside the host (reverse proxy or tunnel on the same bridge)
+never reaches the switch, so the controller drops it from the client list after a while.
+`unifi ping` runs in each container's network namespace from the host, no `lxc-attach`. The
+package ships a timer for it, off by default:
+
+```bash
+systemctl enable --now pve-compose-unifi-ping.timer   # every 2 minutes
+```
+
 ### `pve-compose version`
 
 ```bash

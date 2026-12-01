@@ -50,6 +50,10 @@ engine_resolve() {
     fi
     debug "ctid: $_ctid"
 
+    # ── hwaddr (lxc.json > global > derived from the CTID) ──
+    _hwaddr=$(config_resolve_hwaddr "$_ctid")
+    debug "hwaddr: ${_hwaddr:-random}"
+
     # ── storage ──
     _storage=$(config_get_field "storage" "")
     if [ -z "$_storage" ] || [ "$_storage" = "auto" ]; then
@@ -159,6 +163,7 @@ engine_resolve() {
         --arg mount_source "$_mount_source" \
         --arg mount_target "$_mount_target" \
         --arg vlan "$_vlan" \
+        --arg hwaddr "$_hwaddr" \
         '{
             hostname: $hostname,
             ctid: ($ctid | tonumber),
@@ -181,7 +186,8 @@ engine_resolve() {
                 source: $mount_source,
                 target: $mount_target
             }
-        } + (if $vlan == "" then {} else {vlan: ($vlan | tonumber)} end)')
+        } + (if $vlan == "" then {} else {vlan: ($vlan | tonumber)} end)
+          + (if $hwaddr == "" then {} else {hwaddr: $hwaddr} end)')
 
     # ── Expand tag templates {hostname}, {ipv4}, etc. ──
     _tags_expanded=$(tags_expand "$_tags_raw" "$_resolved_json")

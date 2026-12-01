@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.3.0] - 2026-12-01
+
+### Added
+
+- **Fixed MAC address** (`hwaddr` in `lxc.json`): new containers get a MAC derived from the CTID
+  (CT 218 → `BC:24:11:00:02:18`) and `up` records it in `lxc.json`, so a recreated container
+  keeps it. Older `lxc.json` files get the current MAC recorded by `up`/`apply` without touching
+  the container. `apply` changes the MAC (restart), `adopt` reads it, `plan` shows it. A MAC
+  already used by another CT/VM is refused. `"random"` keeps the old Proxmox behaviour.
+- **UniFi client names** (`unifi` block in the global config): every container becomes a named
+  client in the UniFi controller (`pve.{hostname}-{ctid}` by default, Docker icon, note with
+  CTID and folder). `up` and `apply` keep it in sync and only call the controller when something
+  changed. `pve-compose unifi --all` names every container on the node.
+- **`pve-compose unifi ping`** and `pve-compose-unifi-ping.timer` (off by default): one ping to
+  the gateway from each running container, so containers that only talk to the host stay in
+  the client list.
+
 ## [1.2.0] - 2026-09-26
 
 ### Added

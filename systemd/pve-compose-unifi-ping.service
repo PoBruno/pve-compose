@@ -1,0 +1,7 @@
+[Unit]
+Description=pve-compose: ping the gateway from every running LXC (keeps them in the UniFi client list)
+After=pve-guests.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pve-compose unifi ping

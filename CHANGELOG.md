@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.3.1] - 2026-12-01
+
+### Fixed
+
+- A package upgrade stopped `pve-compose-unifi-ping.timer` when it had been enabled by hand.
+
 ## [1.3.0] - 2026-12-01
 
 ### Added

@@ -1,5 +1,5 @@
 PACKAGE  := pve-compose
-VERSION  := 1.3.0
+VERSION  := 1.3.1
 PREFIX   := /usr
 DESTDIR  :=
 LIBDIR   := $(DESTDIR)$(PREFIX)/lib/$(PACKAGE)

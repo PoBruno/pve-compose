@@ -6,6 +6,7 @@ LIBDIR   := $(DESTDIR)$(PREFIX)/lib/$(PACKAGE)
 BINDIR   := $(DESTDIR)$(PREFIX)/bin
 
 COMPDIR  := $(DESTDIR)/usr/share/bash-completion/completions
+UNITDIR  := $(DESTDIR)/usr/lib/systemd/system
 
 SHELL_FILES := bin/pve-compose \
 	$(wildcard lib/*.sh) \
@@ -40,11 +41,15 @@ install:
 	done
 	install -d $(COMPDIR)
 	install -m 0644 completions/pve-compose.bash $(COMPDIR)/pve-compose
+	install -d $(UNITDIR)
+	install -m 0644 systemd/pve-compose-unifi-ping.service $(UNITDIR)/
+	install -m 0644 systemd/pve-compose-unifi-ping.timer $(UNITDIR)/
 
 uninstall:
 	rm -f $(BINDIR)/pve-compose
 	rm -rf $(LIBDIR)
 	rm -f $(COMPDIR)/pve-compose
+	rm -f $(UNITDIR)/pve-compose-unifi-ping.service $(UNITDIR)/pve-compose-unifi-ping.timer
 
 lint:
 	shellcheck -s sh -e SC1091 bin/pve-compose lib/*.sh commands/*.sh scripts/*.sh

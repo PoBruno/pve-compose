@@ -20,6 +20,7 @@ _help_description() {
         adopt)     printf "Generate lxc.json from an existing LXC container" ;;
         down)      printf "Compose down, then shut the LXC container down" ;;
         overview)  printf "List Docker containers across all LXCs" ;;
+        unifi)     printf "Name containers as clients in a UniFi controller" ;;
         # compose pass-through
         attach)    printf "Attach to a service's running container (compose)" ;;
         build)     printf "Build or rebuild services (compose)" ;;
@@ -70,7 +71,7 @@ Options:
 
 pve-compose Commands:
 EOF
-        for _c in init setup plan up down destroy adopt shell status doctor apply overview version template help; do
+        for _c in init setup plan up down destroy adopt shell status doctor apply overview unifi version template help; do
             printf "  %-14s%s\n" "$_c" "$(_help_description "$_c")"
         done
 
@@ -229,6 +230,36 @@ Example:
   cd /data/app/immich && pve-compose adopt
   cd /data/app/nextcloud && pve-compose adopt 201
   pve-compose --dry-run adopt        # print the lxc.json, write nothing
+EOF
+            ;;
+        unifi)
+            cat <<'EOF'
+Name containers as clients in a UniFi Network controller: a fixed name
+from a template, a note with the CTID and folder, and a device icon.
+Needs a "unifi" block in /etc/pve-compose/pve-compose.json. Once it is
+there, up and apply keep the client in sync by themselves.
+
+  "unifi": {
+    "url": "https://192.168.1.5:8443",
+    "username": "pve-compose",
+    "password_file": "/etc/pve-compose/unifi.secret",
+    "name": "pve.{hostname}-{ctid}",
+    "icon": 5144
+  }
+
+Containers that only talk to the host (reverse proxy or tunnel on the
+same bridge) never reach the switch and drop out of the client list.
+'unifi ping' sends one ping from each running container to its gateway;
+run it from a timer every couple of minutes.
+
+Options:
+  --all, -a     Every container on this node, pve-compose or not
+  ping          Ping the gateway from every running container
+
+Example:
+  cd /data/app/vikunja && pve-compose unifi
+  pve-compose unifi --all
+  pve-compose unifi ping
 EOF
             ;;
         down)

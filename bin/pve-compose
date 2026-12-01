@@ -47,6 +47,7 @@ pve-compose Commands:
   adopt         Generate lxc.json from an existing LXC
   shell         Open interactive shell in the LXC
   status        Show LXC and compose status
+  unifi         Name containers as clients in a UniFi controller
   version       Show pve-compose version
   template      Manage LXC templates (create/list/remove)
 

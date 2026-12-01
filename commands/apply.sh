@@ -6,6 +6,7 @@ cmd_apply() {
     . "$PVC_LIB/lib/lxc.sh"
     . "$PVC_LIB/lib/tags.sh"
     . "$PVC_LIB/lib/mount.sh"
+    . "$PVC_LIB/lib/unifi.sh"
 
     _yes=0
     for _arg in "$@"; do
@@ -262,6 +263,7 @@ cmd_apply() {
     # ── No changes? ──
     if [ -z "$_hot_args" ] && [ -z "$_restart_args" ] && [ -z "$_disk_grow" ] && [ "$_mnt_changed" != "1" ]; then
         info "No changes to apply."
+        unifi_sync_here "$_ctid"
         return 0
     fi
 
@@ -320,4 +322,17 @@ cmd_apply() {
     if [ "$_applied" = "1" ]; then
         msg "Changes applied to CT $_ctid"
     fi
+
+    # ── UniFi: the old MAC is another client now, drop it ──
+    if [ "$_hw_changed" = "1" ] && [ -n "$_cur_hwaddr" ] && [ "${PVC_DRY_RUN:-0}" != "1" ] \
+        && [ "$(apply_hwaddr_now "$_ctid")" = "$_want_hwaddr" ] && unifi_enabled; then
+        unifi_forget "$_cur_hwaddr" && info "UniFi: forgot old client $_cur_hwaddr"
+    fi
+    unifi_sync_here "$_ctid"
+}
+
+# apply_hwaddr_now CTID - MAC currently in the container conf (upper case)
+apply_hwaddr_now() {
+    sed -n 's/^net0: *//p' "/etc/pve/lxc/${1}.conf" 2>/dev/null | tr ',' '\n' \
+        | sed -n 's/^hwaddr=//p' | tr '[:lower:]' '[:upper:]'
 }

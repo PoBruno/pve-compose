@@ -61,6 +61,10 @@ cmd_up() {
             # Compose up directly via lxc-attach (~18ms + docker compose time)
             docker_compose_exec "$_ctid" --project-directory "$_mount_target" up "$@"
 
+            # UniFi client name/icon (only talks to the controller when it changed)
+            . "$PVC_LIB/lib/unifi.sh"
+            unifi_sync_here "$_ctid"
+
             _hostname=$(jq -r '.hostname // "unknown"' "$PVC_LXC_JSON" 2>/dev/null)
             msg "CT $_ctid ($_hostname) running - compose up"
             return 0
@@ -206,6 +210,10 @@ cmd_up() {
     # ── Compose up ──
     step "Running docker compose up..."
     docker_compose_exec "$_ctid" --project-directory "$_mount_target" up "$@"
+
+    # ── UniFi client name/icon (optional) ──
+    . "$PVC_LIB/lib/unifi.sh"
+    unifi_sync_here "$_ctid"
 
     msg "CT $_ctid ($_hostname) running - compose up"
 }

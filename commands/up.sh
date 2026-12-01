@@ -2,6 +2,24 @@
 # commands/up.sh - Full orchestration: resolve → create LXC → docker → compose up
 # Two paths: fast (CT exists, <0.5s) and create (CT new, ~1-2min)
 
+# up_record_hwaddr CTID - write the container's current MAC to lxc.json
+# when lxc.json has none or a different one (e.g. "random" was resolved).
+up_record_hwaddr() {
+    [ "${PVC_DRY_RUN:-0}" = "1" ] && return 0
+    [ -f "$PVC_LXC_JSON" ] || return 0
+    _urh_cur=$(sed -n 's/^net0: *//p' "/etc/pve/lxc/${1}.conf" 2>/dev/null \
+        | tr ',' '\n' | sed -n 's/^hwaddr=//p' | tr '[:lower:]' '[:upper:]')
+    [ -n "$_urh_cur" ] || return 0
+    _urh_have=$(jq -r '.hwaddr // ""' "$PVC_LXC_JSON" 2>/dev/null | tr '[:lower:]' '[:upper:]')
+    [ "$_urh_have" = "$_urh_cur" ] && return 0
+    case "$_urh_have" in
+        ''|RANDOM|CTID|AUTO) ;;
+        *) return 0 ;;  # a literal MAC that differs is apply's job, not up's
+    esac
+    config_set_hwaddr "$_urh_cur"
+    info "Recorded hwaddr $_urh_cur in $PVC_LXC_JSON"
+}
+
 cmd_up() {
     . "$PVC_LIB/lib/config.sh"
     . "$PVC_LIB/lib/lxc.sh"
@@ -12,12 +30,16 @@ cmd_up() {
     # ── Try fast path: lxc.json + CT exists → skip engine_resolve ──
     if config_load_lxc_json 2>/dev/null; then
         # Single-pass jq: extract ctid + mount_target in 1 call (~8ms)
-        _fast=$(jq -r '[.ctid // "", .mount.target // "/data"] | @tsv' "$PVC_LXC_JSON" 2>/dev/null) || _fast=""
+        _fast=$(jq -r '[.ctid // "", .mount.target // "/data", .hwaddr // ""] | @tsv' "$PVC_LXC_JSON" 2>/dev/null) || _fast=""
         _ctid=$(printf '%s' "$_fast" | cut -f1)
         _mount_target=$(printf '%s' "$_fast" | cut -f2)
+        _fast_hw=$(printf '%s' "$_fast" | cut -f3)
 
         if [ -n "$_ctid" ] && lxc_exists "$_ctid"; then
             # ── FAST PATH: CT exists, skip all detection/resolution ──
+            # lxc.json from before hwaddr existed: record the MAC the CT has
+            # now, so a recreated CT comes back with the same one.
+            [ -n "$_fast_hw" ] || up_record_hwaddr "$_ctid"
             _was_running=1
             lxc_is_running "$_ctid" || _was_running=0
 
@@ -86,6 +108,7 @@ cmd_up() {
     _mount_target=$(printf '%s' "$_resolved" | jq -r '.mount.target')
     _tags=$(printf '%s' "$_resolved" | jq -r '.tags | join(";")')
     _vlan=$(printf '%s' "$_resolved" | jq -r '.vlan // empty')
+    _hwaddr=$(printf '%s' "$_resolved" | jq -r '.hwaddr // empty')
 
     # Build features string
     # BUGFIX: this used to hardcode "nesting=1" and only look at keyctl, so
@@ -118,6 +141,9 @@ cmd_up() {
     if lxc_exists "$_ctid"; then
         info "Container $_ctid already exists"
     else
+        # Two containers with one MAC break both: refuse before creating
+        config_require_free_hwaddr "$_hwaddr" "$_ctid"
+
         # ── Create LXC - clone from template CTID or create from tarball ──
         _is_clone=0
         case "$_template" in
@@ -135,7 +161,7 @@ cmd_up() {
             lxc_clone "$_template" "$_ctid" "$_storage"
 
             # Reconfigure cloned CT with our settings
-            _net0=$(lxc_build_net0 "$_bridge" "$_ipv4" "$_gateway" "$_vlan")
+            _net0=$(lxc_build_net0 "$_bridge" "$_ipv4" "$_gateway" "$_vlan" "$_hwaddr")
             step "Configuring cloned container $_ctid..."
             _pct_run set "$_ctid" \
                 --hostname "$_hostname" \
@@ -153,7 +179,7 @@ cmd_up() {
             # Create from OS template tarball (slow ~3min)
             lxc_create "$_ctid" "$_template" "$_storage" "$_disk" \
                 "$_hostname" "$_cores" "$_memory" "$_swap" "$_bridge" \
-                "$_ipv4" "$_gateway" "$_dns" "$_privileged" "$_features" "$_tags" "$_vlan"
+                "$_ipv4" "$_gateway" "$_dns" "$_privileged" "$_features" "$_tags" "$_vlan" "$_hwaddr"
         fi
 
         # ── Configure mount ──
@@ -161,6 +187,9 @@ cmd_up() {
 
         msg "Container $_ctid ($_hostname) created"
     fi
+
+    # From here on the MAC is part of lxc.json: recreating the CT keeps it
+    up_record_hwaddr "$_ctid"
 
     # ── Start if not running ──
     lxc_ensure_running "$_ctid"

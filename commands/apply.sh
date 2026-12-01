@@ -38,6 +38,7 @@ cmd_apply() {
     _want_bridge=$(printf '%s' "$_lxc_json" | jq -r '.bridge // empty')
     # vlan: absent = leave the current tag alone, 0 = untagged, 1-4094 = tag
     _want_vlan=$(printf '%s' "$_lxc_json" | jq -r 'if has("vlan") and .vlan != null then .vlan else empty end')
+    _want_hwaddr=$(printf '%s' "$_lxc_json" | jq -r '.hwaddr // empty')
     _want_disk=$(printf '%s' "$_lxc_json" | jq -r '.disk // empty')
     _want_storage=$(printf '%s' "$_lxc_json" | jq -r '.storage // empty')
     _want_template=$(printf '%s' "$_lxc_json" | jq -r '.template // empty')
@@ -97,7 +98,7 @@ cmd_apply() {
 
     # Parse net0 (composite)
     _net0_line=$(sed -n 's/^net0: *//p' "$_conf")
-    _cur_ip="" _cur_gw="" _cur_bridge="" _cur_tag=""
+    _cur_ip="" _cur_gw="" _cur_bridge="" _cur_tag="" _cur_hwaddr=""
     if [ -n "$_net0_line" ]; then
         _old_ifs="$IFS"; IFS=","
         for _kv in $_net0_line; do
@@ -106,9 +107,34 @@ cmd_apply() {
                 gw=*)     _cur_gw="${_kv#gw=}" ;;
                 bridge=*) _cur_bridge="${_kv#bridge=}" ;;
                 tag=*)    _cur_tag="${_kv#tag=}" ;;
+                hwaddr=*) _cur_hwaddr=$(printf '%s' "${_kv#hwaddr=}" | tr '[:lower:]' '[:upper:]') ;;
             esac
         done
         IFS="$_old_ifs"
+    fi
+
+    # ── hwaddr ──
+    # Missing: record the MAC the container has now (no change to the CT).
+    # "ctid": the MAC derived from the CTID. "random": leave the MAC alone.
+    case "$(printf '%s' "$_want_hwaddr" | tr '[:upper:]' '[:lower:]')" in
+        '')
+            if [ -n "$_cur_hwaddr" ]; then
+                config_set_hwaddr "$_cur_hwaddr"
+                info "Recorded hwaddr $_cur_hwaddr in $PVC_LXC_JSON"
+            fi
+            ;;
+        random) _want_hwaddr="" ;;
+        ctid|auto)
+            _want_hwaddr=$(config_mac_from_ctid "$_ctid") \
+                || die "CTID $_ctid has more than 6 digits, set a literal MAC in 'hwaddr'"
+            config_set_hwaddr "$_want_hwaddr"
+            ;;
+        *) _want_hwaddr=$(config_require_mac "$_want_hwaddr") || exit 1 ;;
+    esac
+    _hw_changed=0
+    if [ -n "$_want_hwaddr" ] && [ "$_want_hwaddr" != "$_cur_hwaddr" ]; then
+        config_require_free_hwaddr "$_want_hwaddr" "$_ctid"
+        _hw_changed=1
     fi
 
     # ── Immutable fields: warn instead of silently ignoring ──
@@ -209,15 +235,25 @@ cmd_apply() {
         fi
     fi
 
+    _hw_desc=""
+    if [ "$_hw_changed" = "1" ]; then
+        _net_changed=1
+        _hw_desc=" hwaddr: ${_cur_hwaddr:-none} → $_want_hwaddr;"
+    fi
+
     if [ "$_net_changed" = "1" ]; then
         _nip="${_want_ipv4:-$_cur_ip}"
+        _new_hw=""
+        [ "$_hw_changed" = "1" ] && _new_hw="$_want_hwaddr"
         _new_net0=$(lxc_merge_net0 "$_net0_line" "${_want_bridge:-$_cur_bridge}" \
-            "$_nip" "${_want_gateway:-$_cur_gw}" "$_want_vlan")
+            "$_nip" "${_want_gateway:-$_cur_gw}" "$_want_vlan" "$_new_hw")
         _restart_args="$_restart_args --net0 $_new_net0"
-        if [ "$_nip" != "$_cur_ip" ]; then
-            _restart_desc="$_restart_desc net0: $_cur_ip → $_nip;$_vlan_desc"
+        if [ -n "$_hw_desc" ] && [ "$_nip" = "$_cur_ip" ] && [ -z "$_vlan_desc" ]; then
+            _restart_desc="$_restart_desc$_hw_desc"
+        elif [ "$_nip" != "$_cur_ip" ]; then
+            _restart_desc="$_restart_desc net0: $_cur_ip → $_nip;$_vlan_desc$_hw_desc"
         elif [ -n "$_vlan_desc" ]; then
-            _restart_desc="$_restart_desc$_vlan_desc"
+            _restart_desc="$_restart_desc$_vlan_desc$_hw_desc"
         else
             _restart_desc="$_restart_desc net0: bridge/gateway;"
         fi

@@ -85,6 +85,7 @@ the container.
 | `shell` | Shell inside the LXC |
 | `destroy` | Compose down and destroy the LXC. The folder stays |
 | `overview` | Docker containers across all LXCs |
+| `unifi [--all\|ping]` | Name containers as clients in a UniFi controller |
 | `setup` / `template` | Global defaults / Docker-ready template |
 
 Any other compose command goes straight to the container: `logs`, `exec`, `ps`, `pull`,

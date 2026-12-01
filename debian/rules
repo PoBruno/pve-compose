@@ -6,3 +6,6 @@ override_dh_auto_test:
 
 override_dh_auto_install:
 	$(MAKE) install DESTDIR=debian/pve-compose
+
+override_dh_installsystemd:
+	dh_installsystemd --no-enable --no-start

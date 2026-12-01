@@ -114,6 +114,101 @@ config_require_vlan() {
     [ "$1" -le 4094 ] || die "Invalid value for 'vlan': '$1' (VLAN IDs go from 1 to 4094)"
 }
 
+# config_require_mac VALUE - unicast MAC address, printed in upper case
+config_require_mac() {
+    _rm_mac=$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')
+    _rm_h='[0-9A-F][0-9A-F]'
+    # shellcheck disable=SC2254
+    case "$_rm_mac" in
+        $_rm_h:$_rm_h:$_rm_h:$_rm_h:$_rm_h:$_rm_h) ;;
+        *) die "Invalid value for 'hwaddr': '$1' (expected a MAC like BC:24:11:00:02:18, \"ctid\" or \"random\")" ;;
+    esac
+    _rm_first=$(printf '%d' "0x${_rm_mac%%:*}")
+    [ $(( _rm_first & 1 )) -eq 0 ] \
+        || die "Invalid value for 'hwaddr': '$1' is a multicast address (first byte must be even)"
+    printf '%s' "$_rm_mac"
+}
+
+# config_mac_from_ctid CTID - deterministic MAC: Proxmox prefix + CTID digits
+# CT 218 -> BC:24:11:00:02:18. The decimal digits are written as they are, so
+# the MAC can be read back without converting anything. Fails above 999999.
+config_mac_from_ctid() {
+    config_is_uint "$1" || return 1
+    [ "$1" -le 999999 ] || return 1
+    printf '%06d' "$1" | sed 's/^\(..\)\(..\)\(..\)$/BC:24:11:\1:\2:\3/'
+}
+
+# config_resolve_hwaddr CTID - MAC for a container, from lxc.json/global config
+# Accepts a literal MAC, "ctid" (default, derived from the CTID) or "random"
+# (let Proxmox pick one; prints nothing).
+config_resolve_hwaddr() {
+    _rh_val=$(config_get_field "hwaddr" "ctid")
+    case "$(printf '%s' "$_rh_val" | tr '[:upper:]' '[:lower:]')" in
+        ctid|auto)
+            config_mac_from_ctid "$1" && return 0
+            warn "CTID $1 has more than 6 digits, no MAC derived from it (Proxmox picks one)"
+            return 0
+            ;;
+        random) return 0 ;;
+    esac
+    config_require_mac "$_rh_val"
+}
+
+# config_set_hwaddr MAC - store the MAC in lxc.json, right after "bridge"
+# Rewrites the file atomically and keeps every other field and its order.
+config_set_hwaddr() {
+    [ -f "$PVC_LXC_JSON" ] || return 0
+    if [ "${PVC_DRY_RUN:-0}" = "1" ]; then
+        info "[dry-run] would set hwaddr $1 in $PVC_LXC_JSON"
+        return 0
+    fi
+    _sh_tmp="$PVC_LXC_JSON.tmp.$$"
+    if jq --arg m "$1" '
+        if has("hwaddr") then .hwaddr = $m
+        else to_entries as $e
+            | ($e | map(.key) | index("bridge")) as $i
+            | if $i == null then . + {hwaddr: $m}
+              else ($e[:$i + 1] + [{key: "hwaddr", value: $m}] + $e[$i + 1:]) | from_entries
+              end
+        end' "$PVC_LXC_JSON" > "$_sh_tmp"; then
+        mv "$_sh_tmp" "$PVC_LXC_JSON"
+    else
+        rm -f "$_sh_tmp"
+        die "Could not write hwaddr to $PVC_LXC_JSON"
+    fi
+    _lxc_json=$(cat "$PVC_LXC_JSON")
+}
+
+# config_hwaddr_owner MAC [EXCEPT_CTID] - print the CT/VM that already uses MAC
+# Looks at every container and VM conf on this node. Prints "ct 218" or
+# "vm 205" and succeeds when one is found.
+config_hwaddr_owner() {
+    _ho_mac=$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')
+    _ho_lxc="${PVC_LXC_CONF_DIR:-/etc/pve/lxc}"
+    _ho_qemu="${PVC_QEMU_CONF_DIR:-/etc/pve/qemu-server}"
+    for _ho_f in "$_ho_lxc"/*.conf "$_ho_qemu"/*.conf; do
+        [ -f "$_ho_f" ] || continue
+        _ho_id=$(basename "$_ho_f" .conf)
+        case "$_ho_f" in
+            "$_ho_lxc"/*) _ho_kind=ct; [ "$_ho_id" = "${2:-}" ] && continue ;;
+            *) _ho_kind=vm ;;
+        esac
+        if sed '/^\[/,$d' "$_ho_f" | grep -i '^net[0-9]*:' | tr '[:lower:]' '[:upper:]' \
+            | tr ',' '\n' | grep -q -e "=$_ho_mac\$" -e "=$_ho_mac "; then
+            printf '%s %s' "$_ho_kind" "$_ho_id"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# config_require_free_hwaddr MAC CTID - die when another CT/VM has this MAC
+config_require_free_hwaddr() {
+    [ -n "$1" ] || return 0
+    _fh_owner=$(config_hwaddr_owner "$1" "$2") || return 0
+    die "hwaddr $1 is already used by $_fh_owner. Change 'hwaddr' in lxc.json (or set it to \"random\")."
+}
+
 # config_normalize_disk VALUE - normalize a disk size to plain GB (no suffix)
 #
 # `pct create --rootfs storage:N` interprets N as GIGABYTES. The old code did
@@ -240,10 +335,14 @@ config_write_lxc_json() {
             ipv4: .ipv4,
             gateway: .gateway,
             dns: .dns,
-            bridge: .bridge,
+            bridge: .bridge
+        }
+        + (if (.hwaddr // "") != "" then {hwaddr: .hwaddr} else {} end)
+        + (if (.vlan // 0) > 0 then {vlan: .vlan} else {} end)
+        + {
             tags: $tags,
             privileged: .privileged,
             features: .features,
             mount: .mount
-        } + (if (.vlan // 0) > 0 then {vlan: .vlan} else {} end)' > "$PVC_LXC_JSON"
+        }' > "$PVC_LXC_JSON"
 }

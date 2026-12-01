@@ -89,6 +89,9 @@ _pve_compose() {
             ids=$(ls /etc/pve/lxc/ 2>/dev/null | sed -n 's/\.conf$//p')
             COMPREPLY=( $(compgen -W "--force $ids" -- "$cur") )
             ;;
+        unifi)
+            COMPREPLY=( $(compgen -W "--all ping" -- "$cur") )
+            ;;
         help)
             COMPREPLY=( $(compgen -W "$(_pvc_commands)" -- "$cur") )
             ;;

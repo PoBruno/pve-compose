@@ -66,6 +66,7 @@ cmd_adopt() {
     _gateway=$(resolve_net0_field "$_ctid" gw)
     _bridge=$(resolve_net0_field "$_ctid" bridge)
     _vlan=$(resolve_net0_field "$_ctid" tag)
+    _hwaddr=$(resolve_net0_field "$_ctid" hwaddr | tr '[:lower:]' '[:upper:]')
     _privileged=$(resolve_privileged "$_ctid")
     _features=$(resolve_features "$_ctid")
 
@@ -123,6 +124,7 @@ cmd_adopt() {
         --arg dns "$_dns" \
         --arg bridge "$_bridge" \
         --arg vlan "$_vlan" \
+        --arg hwaddr "$_hwaddr" \
         --arg privileged "$_privileged" \
         --argjson features "$_features" \
         --argjson tags "$_tags_json" \
@@ -141,6 +143,7 @@ cmd_adopt() {
             gateway: $gateway,
             dns: $dns,
             bridge: $bridge,
+            hwaddr: $hwaddr,
             vlan: (if $vlan == "" then "" else ($vlan | tonumber) end),
             tags: $tags,
             privileged: ($privileged == "true"),

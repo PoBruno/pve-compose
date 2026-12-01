@@ -3,7 +3,7 @@
 # Entry point: flag parsing + dynamic command dispatch
 set -eu
 
-PVC_VERSION="1.2.0"
+PVC_VERSION="1.3.0"
 
 # ── Resolve PVC_LIB (where lib/, commands/, scripts/ live) ──
 if [ -d "/usr/lib/pve-compose" ]; then
@@ -47,6 +47,7 @@ pve-compose Commands:
   adopt         Generate lxc.json from an existing LXC
   shell         Open interactive shell in the LXC
   status        Show LXC and compose status
+  unifi         Name containers as clients in a UniFi controller
   version       Show pve-compose version
   template      Manage LXC templates (create/list/remove)
 

@@ -127,3 +127,13 @@ teardown() {
     result=$(config_get_mount_source)
     [ "$result" = "$(pwd)" ]
 }
+
+# ── unifi ──
+
+@test "unifi_name: default template and custom one" {
+    . "$PROJECT_ROOT/lib/unifi.sh"
+    _global_json='{"unifi":{"url":"https://x"}}'
+    [ "$(unifi_name vikunja 218 192.168.1.218/24)" = "pve.vikunja-218" ]
+    _global_json='{"unifi":{"url":"https://x","name":"{hostname} ({ipv4})"}}'
+    [ "$(unifi_name vikunja 218 192.168.1.218/24)" = "vikunja (192.168.1.218)" ]
+}

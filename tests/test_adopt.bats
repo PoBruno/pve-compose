@@ -77,3 +77,8 @@ adopt_json() {
     [ "$status" -ne 0 ]
     [[ "$output" == *"adopt <ctid>"* ]]
 }
+
+@test "adopt: records the current MAC as hwaddr" {
+    json=$(adopt_json 218)
+    [ "$(printf '%s' "$json" | jq -r .hwaddr)" = "BC:24:11:B8:21:C5" ]
+}

@@ -52,6 +52,7 @@ Located in each project directory alongside `docker-compose.yml`. Auto-generated
 | `gateway` | string | auto | Default gateway. Auto-detected from host |
 | `dns` | string | auto | DNS server. Auto-detected from host (skips localhost) |
 | `bridge` | string | `"vmbr0"` | Network bridge |
+| `hwaddr` | string | `"ctid"` | MAC of `net0`. Derived from the CTID unless set. See [MAC address](#mac-address) |
 | `vlan` | integer | none | 802.1q VLAN tag (1-4094). `0` removes the tag. See [VLANs](#vlans) |
 | `privileged` | boolean | `true` | Privileged container. Simplifies Docker setup |
 | `tags` | array | `["{ipv4}", "pve-compose"]` | Proxmox tags. Supports `{var}` templates |
@@ -113,6 +114,24 @@ The `features` field is derived from `privileged`:
 
 You generally don't need to set `features` manually.
 
+
+## MAC address
+
+Every container gets a fixed MAC, so a recreated container is the same device for the router,
+DHCP reservations and network controllers (UniFi, etc).
+
+- Default: derived from the CTID, the decimal digits written as they are after the Proxmox
+  prefix: CT 218 → `BC:24:11:00:02:18`, CT 9000 → `BC:24:11:00:90:00`.
+- `up` writes the MAC into `lxc.json` once the container exists. From then on the container
+  keeps that MAC, even after `destroy` + `up`, until you edit it.
+- A `lxc.json` without `hwaddr` (older containers) gets the current MAC recorded by `up` or
+  `apply`. Nothing changes on the container.
+- `"hwaddr": "BC:24:11:..."` sets a literal MAC, `"ctid"` switches to the derived one, `"random"`
+  lets Proxmox pick one (recorded after creation). `apply` changes the MAC with a restart.
+- A MAC already used by another CT or VM on the node is refused.
+- Changing `ctid` does not change `hwaddr`: set it to `"ctid"` again if you want the new one.
+- Global default: `defaults.hwaddr` (`"ctid"` or `"random"`).
+
 ## `pve-compose.json` - Global config
 
 Located at `/etc/pve-compose/pve-compose.json`. Created by `pve-compose setup`.
@@ -154,6 +173,31 @@ Located at `/etc/pve-compose/pve-compose.json`. Created by `pve-compose setup`.
 **`mount`**: Default mount target inside containers.
 
 **`ctid`**: ID ranges. `range` for regular containers, `template_range` for templates.
+
+**`unifi`** (optional): names every container as a client in a UniFi Network controller.
+
+```json
+"unifi": {
+  "url": "https://192.168.1.5:8443",
+  "site": "default",
+  "username": "pve-compose",
+  "password_file": "/etc/pve-compose/unifi.secret",
+  "name": "pve.{hostname}-{ctid}",
+  "icon": 5144,
+  "verify_ssl": false
+}
+```
+
+- `name` accepts `{hostname}`, `{ctid}` and `{ipv4}`. CT 218 `vikunja` → `pve.vikunja-218`.
+- `icon` is the controller's device id for the client icon (`5144` is Docker). Leave it out to
+  keep the icon the controller picks.
+- `password_file` keeps the password out of the config (`chmod 600`). `password` also works.
+- Use a local admin of the site; a read only user cannot rename clients. On a UniFi OS console
+  set `url` to `https://<console>/proxy/network`.
+- With the block in place `up` and `apply` keep the client in sync. They only call the
+  controller when the MAC, name or icon changed (`.pve-compose/unifi`), and a controller that
+  is down only gives a warning. When `apply` changes the MAC, the old client is forgotten.
+- `pve-compose unifi --all` names every container on the node, pve-compose or not.
 
 ## Project directory structure
 

@@ -56,6 +56,7 @@ Located in each project directory alongside `docker-compose.yml`. Auto-generated
 | `vlan` | integer | none | 802.1q VLAN tag (1-4094). `0` removes the tag. See [VLANs](#vlans) |
 | `privileged` | boolean | `true` | Privileged container. Simplifies Docker setup |
 | `tags` | array | `["{ipv4}", "pve-compose"]` | Proxmox tags. Supports `{var}` templates |
+| `pool` | string | none | Resource pool (folder in the Pool View). See [Pools](#pools) |
 | `features` | object | derived | LXC features. Derived from `privileged` field |
 | `mount.source` | string | `$PWD` | Host directory to bind-mount |
 | `mount.target` | string | `"/data"` | Mount point inside the container |
@@ -131,6 +132,22 @@ DHCP reservations and network controllers (UniFi, etc).
 - A MAC already used by another CT or VM on the node is refused.
 - Changing `ctid` does not change `hwaddr`: set it to `"ctid"` again if you want the new one.
 - Global default: `defaults.hwaddr` (`"ctid"` or `"random"`).
+
+## Pools
+
+Proxmox resource pools are the folders of the **Pool View** (the view selector at the top of
+the resource tree). `pool` puts the container in one:
+
+```json
+{ "ctid": 212, "pool": "apps" }
+```
+
+- `up` puts a new container in the pool. `apply` moves an existing one, no restart.
+- A pool that does not exist yet is created. Nested pools use `/` (`apps/media`, PVE 8.1+).
+- A container is in one pool at most: setting another one moves it.
+- No `pool` field: the container stays where it is (`apply` never takes it out of a pool).
+- `adopt` records the pool the container is in.
+- Global default: `defaults.pool`.
 
 ## `pve-compose.json` - Global config
 

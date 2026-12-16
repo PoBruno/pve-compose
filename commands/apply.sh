@@ -7,6 +7,7 @@ cmd_apply() {
     . "$PVC_LIB/lib/tags.sh"
     . "$PVC_LIB/lib/mount.sh"
     . "$PVC_LIB/lib/unifi.sh"
+    . "$PVC_LIB/lib/pool.sh"
 
     _yes=0
     for _arg in "$@"; do
@@ -40,6 +41,8 @@ cmd_apply() {
     # vlan: absent = leave the current tag alone, 0 = untagged, 1-4094 = tag
     _want_vlan=$(printf '%s' "$_lxc_json" | jq -r 'if has("vlan") and .vlan != null then .vlan else empty end')
     _want_hwaddr=$(printf '%s' "$_lxc_json" | jq -r '.hwaddr // empty')
+    # pool: absent = leave the container where it is
+    _want_pool=$(config_get_field "pool" "")
     _want_disk=$(printf '%s' "$_lxc_json" | jq -r '.disk // empty')
     _want_storage=$(printf '%s' "$_lxc_json" | jq -r '.storage // empty')
     _want_template=$(printf '%s' "$_lxc_json" | jq -r '.template // empty')
@@ -51,6 +54,7 @@ cmd_apply() {
     [ -n "$_want_memory" ] && config_require_uint "$_want_memory" "memory"
     [ -n "$_want_swap" ]   && config_require_uint "$_want_swap"   "swap"
     [ -n "$_want_vlan" ]   && config_require_vlan "$_want_vlan"
+    [ -n "$_want_pool" ]   && pool_require_id "$_want_pool"
 
     # Features: honour the `features` field if present, otherwise derive from
     # `privileged`. Always normalized (sorted) so comparison is stable.
@@ -91,6 +95,7 @@ cmd_apply() {
     _cur_dns=$(sed -n 's/^nameserver: *//p' "$_conf")
     _cur_features=$(config_features_normalize "$(sed -n 's/^features: *//p' "$_conf")")
     _cur_tags=$(sed -n 's/^tags: *//p' "$_conf")
+    _cur_pool=$(pool_of "$_ctid")
 
     # rootfs line: "rootfs: local-zfs:subvol-101-disk-0,size=8G"
     _rootfs_line=$(sed -n 's/^rootfs: *//p' "$_conf")
@@ -260,8 +265,15 @@ cmd_apply() {
         fi
     fi
 
+    # Pool: not a pct field, applied on its own (no restart)
+    _pool_changed=0
+    if [ -n "$_want_pool" ] && [ "$_want_pool" != "$_cur_pool" ]; then
+        _pool_changed=1
+    fi
+
     # ── No changes? ──
-    if [ -z "$_hot_args" ] && [ -z "$_restart_args" ] && [ -z "$_disk_grow" ] && [ "$_mnt_changed" != "1" ]; then
+    if [ -z "$_hot_args" ] && [ -z "$_restart_args" ] && [ -z "$_disk_grow" ] && [ "$_mnt_changed" != "1" ] \
+        && [ "$_pool_changed" != "1" ]; then
         info "No changes to apply."
         unifi_sync_here "$_ctid"
         return 0
@@ -273,6 +285,12 @@ cmd_apply() {
         info "Hot-apply changes:$_hot_desc"
         # shellcheck disable=SC2086
         _pct_run set "$_ctid" $_hot_args
+        _applied=1
+    fi
+
+    if [ "$_pool_changed" = "1" ]; then
+        info "Pool: ${_cur_pool:-(none)} -> $_want_pool"
+        pool_assign "$_ctid" "$_want_pool"
         _applied=1
     fi
 

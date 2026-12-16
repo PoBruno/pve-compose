@@ -5,6 +5,7 @@
 cmd_adopt() {
     . "$PVC_LIB/lib/config.sh"
     . "$PVC_LIB/lib/resolve.sh"
+    . "$PVC_LIB/lib/pool.sh"
 
     config_require_jq
 
@@ -67,6 +68,7 @@ cmd_adopt() {
     _bridge=$(resolve_net0_field "$_ctid" bridge)
     _vlan=$(resolve_net0_field "$_ctid" tag)
     _hwaddr=$(resolve_net0_field "$_ctid" hwaddr | tr '[:lower:]' '[:upper:]')
+    _pool=$(pool_of "$_ctid")
     _privileged=$(resolve_privileged "$_ctid")
     _features=$(resolve_features "$_ctid")
 
@@ -125,6 +127,7 @@ cmd_adopt() {
         --arg bridge "$_bridge" \
         --arg vlan "$_vlan" \
         --arg hwaddr "$_hwaddr" \
+        --arg pool "$_pool" \
         --arg privileged "$_privileged" \
         --argjson features "$_features" \
         --argjson tags "$_tags_json" \
@@ -146,6 +149,7 @@ cmd_adopt() {
             hwaddr: $hwaddr,
             vlan: (if $vlan == "" then "" else ($vlan | tonumber) end),
             tags: $tags,
+            pool: $pool,
             privileged: ($privileged == "true"),
             features: $features,
             mount: {source: $mnt_src, target: $mnt_tgt}

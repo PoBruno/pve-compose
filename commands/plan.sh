@@ -4,6 +4,7 @@
 cmd_plan() {
     . "$PVC_LIB/lib/config.sh"
     . "$PVC_LIB/lib/detect.sh"
+    . "$PVC_LIB/lib/pool.sh"
     . "$PVC_LIB/lib/engine.sh"
     . "$PVC_LIB/lib/tags.sh"
     . "$PVC_LIB/lib/permissions.sh"
@@ -45,6 +46,7 @@ cmd_plan() {
     _bridge=$(printf '%s' "$_resolved" | jq -r '.bridge')
     _vlan=$(printf '%s' "$_resolved" | jq -r '.vlan // 0')
     _hwaddr=$(printf '%s' "$_resolved" | jq -r '.hwaddr // "random"')
+    _pool=$(printf '%s' "$_resolved" | jq -r '.pool // "(none)"')
     _priv=$(printf '%s' "$_resolved" | jq -r '.privileged')
     _src=$(printf '%s' "$_resolved" | jq -r '.mount.source')
     _tgt=$(printf '%s' "$_resolved" | jq -r '.mount.target')
@@ -63,6 +65,7 @@ cmd_plan() {
         printf '  %-14s %s (%s)\n' "Network:" "$_ipv4" "$_bridge"
     fi
     printf '  %-14s %s\n' "MAC:" "$_hwaddr"
+    printf '  %-14s %s\n' "Pool:" "$_pool"
     printf '  %-14s %s\n' "Privileged:" "$_priv"
     printf '  %-14s %s → %s\n' "Mount:" "$_src" "$_tgt"
 

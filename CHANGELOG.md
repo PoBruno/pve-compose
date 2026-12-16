@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+
+- **Resource pools** (`pool` in `lxc.json`): `up` puts a new container in the pool and `apply`
+  moves an existing one (no restart), creating the pool when it does not exist. `adopt` records
+  the pool, `plan` shows it. Pools are the folders of the Proxmox Pool View.
+
 ## [1.3.1] - 2026-12-01
 
 ### Fixed

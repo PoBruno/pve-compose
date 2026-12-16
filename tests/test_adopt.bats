@@ -9,6 +9,7 @@ setup() {
     export PVC_LIB="$PROJECT_ROOT"
     # no global config: the template field is left out
     export PVC_GLOBAL_CONFIG="$TEST_TMPDIR/none.json"
+    export PVC_USER_CFG="$PROJECT_ROOT/tests/fixtures/user.cfg"
     . "$PROJECT_ROOT/lib/config.sh"
     . "$PROJECT_ROOT/commands/adopt.sh"
     cd "$TEST_TMPDIR"
@@ -76,6 +77,16 @@ adopt_json() {
     run cmd_adopt
     [ "$status" -ne 0 ]
     [[ "$output" == *"adopt <ctid>"* ]]
+}
+
+@test "adopt: records the pool the container is in" {
+    json=$(adopt_json 218)
+    [ "$(printf '%s' "$json" | jq -r .pool)" = "apps" ]
+}
+
+@test "adopt: no pool field when the container is in none" {
+    json=$(adopt_json 250)
+    [ "$(printf '%s' "$json" | jq -r 'has("pool")')" = "false" ]
 }
 
 @test "adopt: records the current MAC as hwaddr" {

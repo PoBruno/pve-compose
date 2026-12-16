@@ -73,6 +73,7 @@ cmd_up() {
 
     # ── CREATE PATH: CT does not exist - full engine_resolve ──
     . "$PVC_LIB/lib/detect.sh"
+    . "$PVC_LIB/lib/pool.sh"
     . "$PVC_LIB/lib/engine.sh"
     . "$PVC_LIB/lib/tags.sh"
     . "$PVC_LIB/lib/mount.sh"
@@ -113,6 +114,7 @@ cmd_up() {
     _tags=$(printf '%s' "$_resolved" | jq -r '.tags | join(";")')
     _vlan=$(printf '%s' "$_resolved" | jq -r '.vlan // empty')
     _hwaddr=$(printf '%s' "$_resolved" | jq -r '.hwaddr // empty')
+    _pool=$(printf '%s' "$_resolved" | jq -r '.pool // empty')
 
     # Build features string
     # BUGFIX: this used to hardcode "nesting=1" and only look at keyctl, so
@@ -188,6 +190,9 @@ cmd_up() {
 
         # ── Configure mount ──
         mount_configure "$_ctid" "$_mount_source" "$_mount_target"
+
+        # ── Pool (folder in the Pool View) ──
+        pool_assign "$_ctid" "$_pool"
 
         msg "Container $_ctid ($_hostname) created"
     fi

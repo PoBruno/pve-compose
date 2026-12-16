@@ -2,7 +2,7 @@
 # lib/engine.sh - Resolution engine for pve-compose
 # Resolves all config fields into a concrete lxc.json (no "auto", no empty values).
 # Sourced by commands - never executed directly.
-# Depends: lib/output.sh, lib/config.sh, lib/detect.sh, lib/tags.sh
+# Depends: lib/output.sh, lib/config.sh, lib/detect.sh, lib/tags.sh, lib/pool.sh
 
 # engine_resolve - resolve all fields and output complete lxc.json JSON
 # Uses chain: lxc.json > global config > auto-detect > hardcoded defaults
@@ -53,6 +53,10 @@ engine_resolve() {
     # ── hwaddr (lxc.json > global > derived from the CTID) ──
     _hwaddr=$(config_resolve_hwaddr "$_ctid")
     debug "hwaddr: ${_hwaddr:-random}"
+
+    # ── pool (lxc.json > global; none = leave the container out of pools) ──
+    _pool=$(config_get_field "pool" "")
+    [ -z "$_pool" ] || pool_require_id "$_pool"
 
     # ── storage ──
     _storage=$(config_get_field "storage" "")
@@ -164,6 +168,7 @@ engine_resolve() {
         --arg mount_target "$_mount_target" \
         --arg vlan "$_vlan" \
         --arg hwaddr "$_hwaddr" \
+        --arg pool "$_pool" \
         '{
             hostname: $hostname,
             ctid: ($ctid | tonumber),
@@ -187,7 +192,8 @@ engine_resolve() {
                 target: $mount_target
             }
         } + (if $vlan == "" then {} else {vlan: ($vlan | tonumber)} end)
-          + (if $hwaddr == "" then {} else {hwaddr: $hwaddr} end)')
+          + (if $hwaddr == "" then {} else {hwaddr: $hwaddr} end)
+          + (if $pool == "" then {} else {pool: $pool} end)')
 
     # ── Expand tag templates {hostname}, {ipv4}, etc. ──
     _tags_expanded=$(tags_expand "$_tags_raw" "$_resolved_json")

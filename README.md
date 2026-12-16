@@ -79,7 +79,7 @@ the container.
 | `up -d` | Create the LXC if needed, then `docker compose up` (under a second if it already runs) |
 | `down` | `compose down`, then shut the LXC down. `--keep-running` to leave it on |
 | `plan` | Resolve the config and write `lxc.json` without creating anything |
-| `apply` | Push `lxc.json` changes to the container: RAM, CPU, disk, IP, VLAN, mount |
+| `apply` | Push `lxc.json` changes to the container: RAM, CPU, disk, IP, VLAN, mount, pool |
 | `adopt [ctid]` | Generate `lxc.json` from an existing container |
 | `status` / `doctor` | Container and compose status / 10 health checks |
 | `shell` | Shell inside the LXC |
@@ -106,6 +106,7 @@ Any other compose command goes straight to the container: `logs`, `exec`, `ps`, 
   "gateway": "192.168.1.1",
   "bridge": "vmbr0",
   "vlan": 20,
+  "pool": "apps",
   "mount": { "source": "/data/app/immich", "target": "/data" }
 }
 ```
